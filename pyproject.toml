@@ -7,4 +7,5 @@ requires-python = ">=3.12"
 dependencies = [
     "fastmcp>=3.4.2",
     "mcp[cli]>=1.28.0",
+    "pyjwt>=2.8.0",
 ]

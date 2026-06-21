@@ -6,6 +6,7 @@ import os
 import sqlite3
 import hashlib
 import json
+import jwt
 
 DB_PATH = os.environ.get("DB_PATH", os.path.join(os.path.dirname(__file__), "expenses.db"))
 CATEGORIES_PATH = os.path.join(os.path.dirname(__file__), "categories.json")
@@ -59,6 +60,21 @@ init_db()
 
 def get_current_user_id(db):
     try:
+        # 1. Try to get user identity from FastMCP's authenticated AccessToken if available (e.g. under Prefect Horizon OAuth)
+        from fastmcp.server.dependencies import get_access_token
+        access_token = get_access_token()
+        if access_token is not None:
+            user_key = access_token.claims.get("sub") or access_token.claims.get("email") or access_token.token
+            if user_key:
+                cur = db.execute("SELECT id FROM users WHERE api_key = ?", (user_key,))
+                row = cur.fetchone()
+                if row:
+                    return row[0]
+                # Register new user dynamically
+                username = "user_" + hashlib.sha256(user_key.encode()).hexdigest()[:8]
+                cur = db.execute("INSERT INTO users (username, api_key) VALUES (?, ?)", (username, user_key))
+                return cur.lastrowid
+
         request = get_http_request()
         # First check if user_id is injected in request scope by ASGI middleware
         user_id = request.scope.get("state", {}).get("user_id")
@@ -74,6 +90,16 @@ def get_current_user_id(db):
             if auth_header.lower().startswith("bearer "):
                 api_key = auth_header[7:].strip()
                 
+        # If the API key is a JWT, decode it without signature verification to extract stable subject/email
+        if api_key and len(api_key.split('.')) == 3:
+            try:
+                claims = jwt.decode(api_key, options={"verify_signature": False})
+                sub = claims.get("sub") or claims.get("email")
+                if sub:
+                    api_key = sub
+            except Exception:
+                pass
+
         if not api_key:
             raise ValueError("Authentication API key is missing. Please provide 'api_key' in query parameters or headers.")
             
@@ -134,6 +160,16 @@ class APIKeyAuthMiddleware:
                     "more_body": False
                 })
                 return
+
+            # If the API key is a JWT, decode it without signature verification to extract stable subject/email
+            if api_key and len(api_key.split('.')) == 3:
+                try:
+                    claims = jwt.decode(api_key, options={"verify_signature": False})
+                    sub = claims.get("sub") or claims.get("email")
+                    if sub:
+                        api_key = sub
+                except Exception as e:
+                    print(f"[Auth] JWT decoding failed: {e}")
 
             # Authenticate and get/create user_id (self-signup)
             with sqlite3.connect(DB_PATH) as conn:
