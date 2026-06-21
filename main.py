@@ -8,8 +8,23 @@ import hashlib
 import json
 import jwt
 
-DB_PATH = os.environ.get("DB_PATH", os.path.join(os.path.dirname(__file__), "expenses.db"))
-CATEGORIES_PATH = os.path.join(os.path.dirname(__file__), "categories.json")
+def _resolve_db_path():
+    """Resolve the database path, falling back to /tmp if the app directory is read-only (e.g. on Horizon)."""
+    explicit = os.environ.get("DB_PATH")
+    if explicit:
+        return explicit
+    # Default: same directory as main.py
+    local_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "expenses.db")
+    local_dir = os.path.dirname(local_path)
+    if os.access(local_dir, os.W_OK):
+        return local_path
+    # Fallback for read-only container filesystems (Horizon, Cloud Run without volume, etc.)
+    fallback = "/tmp/expenses.db"
+    print(f"[DB] App directory '{local_dir}' is not writable. Using fallback: {fallback}")
+    return fallback
+
+DB_PATH = _resolve_db_path()
+CATEGORIES_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "categories.json")
 
 mcp = FastMCP("ExpenseTracker")
 

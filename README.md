@@ -85,3 +85,16 @@ By default, SQLite databases in Cloud Run containers are **ephemeral** and will 
 1. Create a Cloud Storage bucket or a network file share (like Filestore).
 2. Mount the volume to Cloud Run under `/data`.
 3. Set the environment variable `DB_PATH` to `/data/expenses.db` via Cloud Run settings.
+
+---
+
+## Cloud Deployment (Prefect Horizon)
+
+This server includes a `fastmcp.json` manifest and is ready for [Prefect Horizon](https://horizon.prefect.io) deployment:
+
+1. Connect your GitHub repository at [horizon.prefect.io](https://horizon.prefect.io).
+2. Horizon will auto-detect `fastmcp.json`, build the container, and provide a live URL.
+3. Authentication is handled automatically via Horizon's built-in OAuth 2.1.
+
+### Database on Horizon (Important!)
+Horizon containers have a **read-only app directory**. The server automatically detects this and falls back to `/tmp/expenses.db`, which is writable but **ephemeral** — data will be lost on container restart or scale-to-zero. To use persistent storage, set the `DB_PATH` environment variable in the Horizon dashboard to a writable, persistent path.
