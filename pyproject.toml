@@ -1,0 +1,10 @@
+[project]
+name = "fastmcp-expense-tracker"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastmcp>=3.4.2",
+    "mcp[cli]>=1.28.0",
+]
