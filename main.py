@@ -8,20 +8,36 @@ import hashlib
 import json
 import jwt
 
+def _is_writable(directory):
+    """Probe writability by actually creating a temp file — os.access() is unreliable on overlay filesystems."""
+    probe = os.path.join(directory, ".write_probe")
+    try:
+        with open(probe, "w") as f:
+            f.write("x")
+        os.remove(probe)
+        return True
+    except OSError:
+        return False
+
 def _resolve_db_path():
-    """Resolve the database path, falling back to /tmp if the app directory is read-only (e.g. on Horizon)."""
+    """Resolve the database path with real write probes rather than os.access() permission checks."""
     explicit = os.environ.get("DB_PATH")
     if explicit:
         return explicit
-    # Default: same directory as main.py
-    local_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "expenses.db")
-    local_dir = os.path.dirname(local_path)
-    if os.access(local_dir, os.W_OK):
-        return local_path
-    # Fallback for read-only container filesystems (Horizon, Cloud Run without volume, etc.)
-    fallback = "/tmp/expenses.db"
-    print(f"[DB] App directory '{local_dir}' is not writable. Using fallback: {fallback}")
-    return fallback
+
+    candidates = [
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "expenses.db"),
+        "/tmp/expenses.db",
+    ]
+    for path in candidates:
+        if _is_writable(os.path.dirname(path)):
+            if path != candidates[0]:
+                print(f"[DB] App directory is read-only (FastMCP/Horizon/Cloud Run). Using fallback: {path}")
+            return path
+
+    # Last resort: in-memory (data lost on restart — set DB_PATH env var to a persistent volume)
+    print("[DB] WARNING: No writable path found. Using in-memory SQLite — data will NOT persist across restarts.")
+    return ":memory:"
 
 DB_PATH = _resolve_db_path()
 CATEGORIES_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "categories.json")
